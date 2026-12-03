@@ -135,10 +135,9 @@ func summariseInput(tool string, raw json.RawMessage) string {
 			return pattern
 		}
 	}
-	if len(raw) > 0 {
-		return truncate(string(raw))
-	}
-	return ""
+	// Raw input stays whole so callers can redact or inspect it; FormatEvent
+	// cuts the rendered line.
+	return string(raw)
 }
 
 func truncate(s string) string {
