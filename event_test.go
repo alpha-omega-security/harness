@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -493,5 +494,27 @@ func TestClaudeStreamUnknownAgentIDAndNotificationWithoutToolUseID(t *testing.T)
 	}
 	if got := claudeLogLines(input); !slices.Equal(got, want) {
 		t.Errorf("log lines = %q, want %q", got, want)
+	}
+}
+
+func TestClaudeParseStreamKeepsLongToolInputWhole(t *testing.T) {
+	t.Parallel()
+
+	prompt := strings.Repeat("x", 280) + "secret-0123456789abcdef0123456789abcdef" + strings.Repeat("y", 40)
+	input := `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{"prompt":"` + prompt + `"}}]}}`
+
+	var events []Event
+	ClaudeHarness{}.ParseStream(strings.NewReader(input), func(event Event) {
+		events = append(events, event)
+	})
+	if len(events) != 1 || events[0].Kind != KindTool {
+		t.Fatalf("got events %+v", events)
+	}
+	want := `{"prompt":"` + prompt + `"}`
+	if events[0].Text != want {
+		t.Errorf("tool text = %q, want the whole raw input %q", events[0].Text, want)
+	}
+	if line := FormatEvent(events[0]); !strings.HasSuffix(line, fmt.Sprintf("... (%d chars)", len(want))) {
+		t.Errorf("FormatEvent should still cut the rendered line: %q", line)
 	}
 }

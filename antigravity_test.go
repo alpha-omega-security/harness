@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"encoding/json"
 	"os"
 	"slices"
 	"strings"
@@ -224,5 +225,17 @@ func TestAntigravityAccountErrorText(t *testing.T) {
 	internal := `AGY_ERROR: {"short_error":"agent executor error: generating and executing: Error 500, Message: Internal error encountered., Status: INTERNAL, Details: []","status":"INTERNAL","error_code":500,"code_kind":"http","retryable":true,"error_id":"3865a842-0282-4228-b95b-73ca0f342906-9"}`
 	if got := (AntigravityHarness{}).AccountErrorText(internal); got != "" {
 		t.Errorf("server error with 429 inside its error_id classified as an account error: %q", got)
+	}
+}
+
+func TestAntigravityToolTextKeepsLongParamsWhole(t *testing.T) {
+	t.Parallel()
+
+	params := `{"Path":"` + strings.Repeat("a", 400) + `"}`
+	if got := antigravityToolText(json.RawMessage(params)); got != params {
+		t.Errorf("tool text = %q, want the whole params", got)
+	}
+	if got := antigravityToolText(nil); got != "" {
+		t.Errorf("empty params = %q, want empty", got)
 	}
 }

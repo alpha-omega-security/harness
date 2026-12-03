@@ -183,10 +183,8 @@ func antigravityToolText(params json.RawMessage) string {
 	if json.Unmarshal(params, &input) == nil && input.CommandLine != "" {
 		return input.CommandLine
 	}
-	if len(params) > 0 {
-		return truncate(string(params))
-	}
-	return ""
+	// Kept whole like summariseInput; FormatEvent cuts the rendered line.
+	return string(params)
 }
 
 func (AntigravityHarness) SkillDir(workspace, name string) string {
