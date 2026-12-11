@@ -842,3 +842,88 @@ func TestStreamingResponse(t *testing.T) {
 		})
 	}
 }
+
+func publicRequest(method, host, port string) *http.Request {
+	target := net.JoinHostPort(host, port)
+	if method == http.MethodConnect {
+		return httptest.NewRequest(method, target, nil)
+	}
+	return httptest.NewRequest(method, "http://"+target+"/", nil)
+}
+
+func TestEgressProxy_PublicModeAdmitsAnyHostName(t *testing.T) {
+	// .invalid never resolves, so the request passes the name check and fails
+	// at the dial: a 502 instead of the allowlist's 403, with no network use.
+	for _, method := range []string{http.MethodConnect, http.MethodGet} {
+		t.Run(method, func(t *testing.T) {
+			allowlist := &Proxy{Allow: []string{"allowed.test"}, Log: quietLog()}
+			w := httptest.NewRecorder()
+			allowlist.ServeHTTP(w, publicRequest(method, "unlisted.invalid", "443"))
+			if w.Code != http.StatusForbidden {
+				t.Fatalf("allowlist mode: got %d, want 403", w.Code)
+			}
+
+			public := &Proxy{Public: true, Log: quietLog()}
+			w = httptest.NewRecorder()
+			public.ServeHTTP(w, publicRequest(method, "unlisted.invalid", "443"))
+			if w.Code != http.StatusBadGateway {
+				t.Fatalf("public mode: got %d: %s, want 502 from the failed dial", w.Code, w.Body)
+			}
+		})
+	}
+}
+
+func TestEgressProxy_PublicModeDeniesNonPublicDestinations(t *testing.T) {
+	hosts := []string{
+		"localhost",       // a name that resolves to loopback
+		"127.0.0.1",       // loopback
+		"::1",             // IPv6 loopback
+		"10.0.0.1",        // private
+		"192.168.1.1",     // private
+		"169.254.169.254", // link-local cloud metadata
+		"100.64.0.1",      // shared address space
+		"0.0.0.0",         // unspecified
+		"fc00::1",         // unique local
+	}
+	for _, host := range hosts {
+		for _, method := range []string{http.MethodConnect, http.MethodGet} {
+			t.Run(host+"/"+method, func(t *testing.T) {
+				p := &Proxy{Public: true, Log: quietLog()}
+				w := httptest.NewRecorder()
+				p.ServeHTTP(w, publicRequest(method, host, "8080"))
+				if w.Code != http.StatusForbidden {
+					t.Fatalf("got %d: %s, want 403", w.Code, w.Body)
+				}
+				if !strings.Contains(w.Body.String(), "non-public address") {
+					t.Fatalf("body = %q, want the non-public address reason", w.Body)
+				}
+			})
+		}
+	}
+}
+
+func TestEgressProxy_PublicModeKeepsAPIHostGate(t *testing.T) {
+	// With no APIPort or HostPorts the host API stays closed in public mode.
+	for _, method := range []string{http.MethodConnect, http.MethodGet} {
+		t.Run(method, func(t *testing.T) {
+			p := &Proxy{Public: true, Log: quietLog()}
+			w := httptest.NewRecorder()
+			p.ServeHTTP(w, publicRequest(method, HostGatewayAlias, "8080"))
+			if w.Code != http.StatusForbidden {
+				t.Fatalf("got %d: %s, want 403", w.Code, w.Body)
+			}
+			if !strings.Contains(w.Body.String(), "no host port configured") {
+				t.Fatalf("body = %q, want the host port denial", w.Body)
+			}
+		})
+	}
+}
+
+func TestEgressProxy_PublicModeStillRequiresAuth(t *testing.T) {
+	p := &Proxy{Public: true, Token: "secret", Log: quietLog()}
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, publicRequest(http.MethodConnect, "example.com", "443"))
+	if w.Code != http.StatusProxyAuthRequired {
+		t.Fatalf("got %d, want 407", w.Code)
+	}
+}
