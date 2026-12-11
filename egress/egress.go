@@ -136,12 +136,22 @@ var DefaultAllow = []string{
 }
 
 // Proxy is a small forward proxy the container runner points
-// HTTPS_PROXY/HTTP_PROXY at. It only tunnels to hosts on Allow. Clients
+// HTTPS_PROXY/HTTP_PROXY at. It only tunnels to hosts on Allow, or to any
+// public host when Public is set. Clients
 // must present Token via Proxy-Authorization basic auth (any username);
 // the proxy listens on all interfaces so the container can reach it on its
 // gateway, and the token stops it being an open relay on the LAN.
 type Proxy struct {
-	Allow   []string
+	Allow []string
+	// Public admits any host name instead of matching Allow, which is then
+	// ignored. The dial-time address check still applies: the proxy resolves
+	// each name itself and refuses loopback, private, link-local and the other
+	// non-public ranges egressIPControl denies, so a public-mode proxy reaches
+	// the internet but not the host or its networks. API hosts keep their
+	// APIPort and HostPorts gate; leave both empty to deny the host API.
+	// Only HTTP and HTTPS (CONNECT) are carried, so raw TCP protocols such as
+	// git:// fail at the client.
+	Public  bool
 	Token   string
 	APIPort string // inspected HTTP only on APIHosts; CONNECT is denied
 	// APIHosts identify a host service from inside a container. They are
@@ -248,7 +258,7 @@ func (p *Proxy) apiHostGate(w http.ResponseWriter, method, host, port string) bo
 
 func (p *Proxy) serveConnect(w http.ResponseWriter, r *http.Request) {
 	host, port := splitTarget(r.Host)
-	if !HostAllowed(p.Allow, host) {
+	if !p.hostPermitted(host) {
 		p.Log.Warn("egress denied", "method", "CONNECT", "host", host)
 		http.Error(w, "egress to "+host+" is not on the allowlist", http.StatusForbidden)
 		return
@@ -288,7 +298,7 @@ func (p *Proxy) serveForward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	host, port := splitTarget(r.URL.Host)
-	if !HostAllowed(p.Allow, host) {
+	if !p.hostPermitted(host) {
 		p.Log.Warn("egress denied", "method", r.Method, "host", host)
 		http.Error(w, "egress to "+host+" is not on the allowlist", http.StatusForbidden)
 		return
@@ -444,8 +454,19 @@ func (p *Proxy) writeIPDenied(w http.ResponseWriter, method, host string, err er
 		return false
 	}
 	p.Log.Warn("egress denied", "method", method, "host", host, "remote_ip", denied.address)
+	if p.Public {
+		http.Error(w, "egress to "+host+" is denied: it resolves to a non-public address", http.StatusForbidden)
+		return true
+	}
 	http.Error(w, "egress to "+host+" is not on the allowlist", http.StatusForbidden)
 	return true
+}
+
+// hostPermitted is the name check that runs before dialing: any host in
+// Public mode, otherwise a match against Allow. The dial-time address check
+// applies in both modes.
+func (p *Proxy) hostPermitted(host string) bool {
+	return p.Public || HostAllowed(p.Allow, host)
 }
 
 // HostAllowed reports whether host matches any entry in allow. Matching is

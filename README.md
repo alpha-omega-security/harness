@@ -312,6 +312,13 @@ loopback, private, link-local, carrier-grade NAT, unspecified, and multicast
 addresses. This closes the usual DNS rebinding path after a hostname has passed
 the allowlist.
 
+Setting `Proxy.Public` replaces the hostname allowlist with any host name. The
+proxy still resolves each name itself and connects only when the address is
+public, so a build can reach the internet but not the host, its private
+networks or cloud metadata endpoints. API hosts keep their `APIPort` and
+`HostPorts` gate. Only HTTP and HTTPS are carried, so `git://` and other raw TCP
+protocols fail at the client.
+
 ## Packages
 
 `StageSkill` writes a skill into the directory where the selected backend discovers it, checks the skill name and `OutputFile` stay inside the workspace, and copies `schema.json` and `scripts/` to the workspace root, where skills refer to them. Pass an `fs.FS` such as an `embed.FS` for skills shipped in a binary, or nil for skills parsed from disk or built in memory. Frontmatter keys outside the [Agent Skills specification](https://agentskills.io/specification), such as `model`, are left out of the staged `SKILL.md`. Parsing and the rest of the skill API come from [`github.com/git-pkgs/skills`](https://github.com/git-pkgs/skills).
