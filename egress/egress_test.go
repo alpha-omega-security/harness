@@ -6,11 +6,13 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"strconv"
@@ -630,6 +632,13 @@ func TestEgressIPControl_DeniesNonPublicRanges(t *testing.T) {
 		"::",
 		"224.0.0.1",
 		"ff02::1",
+		"198.18.0.1",      // RFC 2544 benchmarking
+		"240.0.0.1",       // reserved
+		"255.255.255.255", // limited broadcast
+		"192.0.0.1",       // IETF protocol assignments
+		"2002:7f00:1::1",  // 6to4 embedding 127.0.0.1
+		"2001::1",         // Teredo
+		"64:ff9b:1::1",    // local-use NAT64
 	} {
 		t.Run(host, func(t *testing.T) {
 			if err := control("tcp", net.JoinHostPort(host, "443"), nil); err == nil {
@@ -925,5 +934,54 @@ func TestEgressProxy_PublicModeStillRequiresAuth(t *testing.T) {
 	p.ServeHTTP(w, publicRequest(http.MethodConnect, "example.com", "443"))
 	if w.Code != http.StatusProxyAuthRequired {
 		t.Fatalf("got %d, want 407", w.Code)
+	}
+}
+
+func fakeInterfaceAddrs(t *testing.T, addrs []net.Addr, err error) {
+	t.Helper()
+	orig := interfaceAddrs
+	interfaceAddrs = func() ([]net.Addr, error) { return addrs, err }
+	t.Cleanup(func() { interfaceAddrs = orig })
+}
+
+func TestProxyIPControl_PublicModeDeniesLocalInterfaceAddress(t *testing.T) {
+	local := &net.IPNet{IP: net.ParseIP("203.0.113.7"), Mask: net.CIDRMask(24, 32)}
+	fakeInterfaceAddrs(t, []net.Addr{local}, nil)
+
+	public := (&Proxy{Public: true}).ipControl(false)
+	if err := public("tcp", "203.0.113.7:22", nil); err == nil {
+		t.Fatal("public mode dialled an address bound to a local interface")
+	}
+	if err := public("tcp", "8.8.8.8:443", nil); err != nil {
+		t.Fatalf("public mode denied a public address on no local interface: %v", err)
+	}
+	allowlist := (&Proxy{}).ipControl(false)
+	if err := allowlist("tcp", "203.0.113.7:22", nil); err != nil {
+		t.Fatalf("allowlist mode applies the interface check: %v", err)
+	}
+}
+
+func TestProxyIPControl_PublicModeFailsClosedWithoutInterfaces(t *testing.T) {
+	fakeInterfaceAddrs(t, nil, errors.New("no interfaces"))
+	if err := (&Proxy{Public: true}).ipControl(false)("tcp", "8.8.8.8:443", nil); err == nil {
+		t.Fatal("public mode dialled while the interface lookup failed")
+	}
+}
+
+func TestProxyIPControl_DenyPrefixes(t *testing.T) {
+	deny := []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")}
+	for _, public := range []bool{false, true} {
+		fakeInterfaceAddrs(t, nil, nil)
+		control := (&Proxy{Public: public, Deny: deny}).ipControl(false)
+		if err := control("tcp", "203.0.113.9:443", nil); err == nil {
+			t.Fatalf("public=%v: dialled an address in Deny", public)
+		}
+		if err := control("tcp", "8.8.8.8:443", nil); err != nil {
+			t.Fatalf("public=%v: denied an address outside Deny: %v", public, err)
+		}
+	}
+	// The API gateway path dials the host on purpose and skips every check.
+	if err := (&Proxy{Deny: deny}).ipControl(true)("tcp", "203.0.113.9:8080", nil); err != nil {
+		t.Fatalf("API gateway dial denied: %v", err)
 	}
 }

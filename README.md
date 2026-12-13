@@ -315,9 +315,11 @@ the allowlist.
 Setting `Proxy.Public` replaces the hostname allowlist with any host name. The
 proxy still resolves each name itself and connects only when the address is
 public, so a build can reach the internet but not the host, its private
-networks or cloud metadata endpoints. API hosts keep their `APIPort` and
-`HostPorts` gate. Only HTTP and HTTPS are carried, so `git://` and other raw TCP
-protocols fail at the client.
+networks or cloud metadata endpoints. In public mode it also refuses the
+machine's own interface addresses. `Proxy.Deny` adds further prefixes, such as
+the host's addresses when the proxy runs in a sidecar. API hosts keep their
+`APIPort` and `HostPorts` gate. Clients reach the network only through the
+proxy, so a connection made outside it, such as a `git://` clone, fails.
 
 ## Packages
 
