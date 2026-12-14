@@ -966,6 +966,14 @@ func TestProxyIPControl_PublicModeFailsClosedWithoutInterfaces(t *testing.T) {
 	if err := (&Proxy{Public: true}).ipControl(false)("tcp", "8.8.8.8:443", nil); err == nil {
 		t.Fatal("public mode dialled while the interface lookup failed")
 	}
+	var logged strings.Builder
+	p := &Proxy{Public: true, Log: slog.New(slog.NewTextHandler(&logged, nil))}
+	if err := p.ipControl(false)("tcp", "8.8.8.8:443", nil); err == nil {
+		t.Fatal("public mode dialled while the interface lookup failed")
+	}
+	if !strings.Contains(logged.String(), "no interfaces") {
+		t.Fatalf("log = %q, want the lookup error", logged.String())
+	}
 }
 
 func TestProxyIPControl_DenyPrefixes(t *testing.T) {

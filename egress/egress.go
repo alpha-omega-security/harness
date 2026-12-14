@@ -399,7 +399,14 @@ func (p *Proxy) ipControl(apiGateway bool) func(string, string, syscall.RawConn)
 			return err
 		}
 		denied := slices.ContainsFunc(p.Deny, func(d netip.Prefix) bool { return d.Contains(ip) })
-		if denied || (p.Public && isLocalAddr(ip)) {
+		if !denied && p.Public {
+			local, err := isLocalAddr(ip)
+			if err != nil && p.Log != nil {
+				p.Log.Warn("egress denied: interface lookup failed", "remote_ip", ip.String(), "err", err)
+			}
+			denied = local
+		}
+		if denied {
 			return &egressIPDeniedError{address: ip.String()}
 		}
 		return nil
@@ -411,10 +418,10 @@ var interfaceAddrs = net.InterfaceAddrs
 
 // isLocalAddr reports whether ip is assigned to one of this machine's
 // interfaces. A failed lookup counts as local so the check fails closed.
-func isLocalAddr(ip netip.Addr) bool {
+func isLocalAddr(ip netip.Addr) (bool, error) {
 	addrs, err := interfaceAddrs()
 	if err != nil {
-		return true
+		return true, err
 	}
 	for _, a := range addrs {
 		var raw net.IP
@@ -425,10 +432,10 @@ func isLocalAddr(ip netip.Addr) bool {
 			raw = v.IP
 		}
 		if local, ok := netip.AddrFromSlice(raw); ok && local.Unmap() == ip {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 // deniedPrefixes are ranges netip.Addr's Is* predicates do not cover but

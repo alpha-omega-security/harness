@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +29,8 @@ type proxyConfig struct {
 	apiPort   string
 	hostPorts []string
 	allow     []string
+	public    bool
+	deny      []netip.Prefix
 }
 
 func main() {
@@ -38,7 +42,16 @@ func main() {
 
 func parseProxyConfig(args []string, getenv func(string) string) (proxyConfig, error) {
 	fset := flag.NewFlagSet("harness-proxy", flag.ContinueOnError)
-	var listen, token, apiHost, apiPort, hostPorts, allow string
+	var listen, token, apiHost, apiPort, hostPorts, allow, deny string
+	public := false
+	if value := getenv(container.ProxyPublicEnv); value != "" {
+		var err error
+		if public, err = strconv.ParseBool(value); err != nil {
+			return proxyConfig{}, fmt.Errorf("proxy: %s: %w", container.ProxyPublicEnv, err)
+		}
+	}
+	fset.BoolVar(&public, "public", public, "admit any host whose address is public instead of matching the allowlist")
+	fset.StringVar(&deny, "deny", getenv(container.ProxyDenyEnv), "comma-separated address prefixes refused at dial time")
 	fset.StringVar(&listen, "listen", envOr(getenv, container.ProxyListenEnv, ":3128"), "listen address")
 	fset.StringVar(&token, "token", getenv(container.ProxyTokenEnv), "Proxy-Authorization token")
 	fset.StringVar(&apiHost, "api-host", getenv(container.ProxyAPIHostEnv), "host-gateway IPv4")
@@ -63,11 +76,19 @@ func parseProxyConfig(args []string, getenv func(string) string) (proxyConfig, e
 		apiPort:   apiPort,
 		hostPorts: splitCSV(hostPorts),
 		allow:     splitCSV(allow),
+		public:    public,
+	}
+	for _, value := range splitCSV(deny) {
+		prefix, err := netip.ParsePrefix(value)
+		if err != nil {
+			return proxyConfig{}, fmt.Errorf("proxy: deny: %w", err)
+		}
+		cfg.deny = append(cfg.deny, prefix)
 	}
 	if cfg.token == "" {
 		return proxyConfig{}, errors.New("proxy: empty token")
 	}
-	if len(cfg.allow) == 0 {
+	if len(cfg.allow) == 0 && !cfg.public {
 		return proxyConfig{}, errors.New("proxy: empty allowlist")
 	}
 	if cfg.apiPort != "" && cfg.apiHost == "" {
@@ -131,13 +152,15 @@ func runProxy(args []string) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	proxy := &egress.Proxy{
 		Allow:           cfg.allow,
+		Public:          cfg.public,
+		Deny:            cfg.deny,
 		Token:           cfg.token,
 		APIPort:         cfg.apiPort,
 		HostPorts:       cfg.hostPorts,
 		GatewayDialHost: cfg.apiHost,
 		Log:             log,
 	}
-	log.Info("egress proxy listening", "addr", cfg.listen, "allow", len(cfg.allow))
+	log.Info("egress proxy listening", "addr", cfg.listen, "allow", len(cfg.allow), "public", cfg.public, "deny", len(cfg.deny))
 	return egress.Serve(proxy, cfg.listen)
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -35,6 +36,8 @@ const (
 	ProxyAPIPortEnv   = "HARNESS_PROXY_API_PORT"
 	ProxyHostPortsEnv = "HARNESS_PROXY_HOST_PORTS"
 	ProxyListenEnv    = "HARNESS_PROXY_LISTEN"
+	ProxyPublicEnv    = "HARNESS_PROXY_PUBLIC"
+	ProxyDenyEnv      = "HARNESS_PROXY_DENY"
 )
 
 // SidecarConfig supplies the caller-specific parts of a hardened run's egress
@@ -44,6 +47,9 @@ type SidecarConfig struct {
 	Image string // empty uses Runner.Image
 	Token string // empty generates a per-run token
 	Allow []string
+	// Public and Deny set the egress.Proxy fields of the same names.
+	Public bool
+	Deny   []netip.Prefix
 	// APIPort is the host API port allowed through HostGatewayAlias for
 	// inspected HTTP only. When set, the proxy proves that API is reachable
 	// before accepting traffic. CONNECT to this port is denied.
@@ -285,6 +291,10 @@ func sidecarRunArgs(cfg SidecarConfig, name, network string, ownerPID int) []str
 
 // SidecarEnv returns the environment contract shared with cmd/harness-proxy.
 func SidecarEnv(cfg SidecarConfig, listen string) []string {
+	deny := make([]string, len(cfg.Deny))
+	for i, prefix := range cfg.Deny {
+		deny[i] = prefix.String()
+	}
 	return []string{
 		ProxyTokenEnv + "=" + cfg.Token,
 		ProxyAllowEnv + "=" + strings.Join(cfg.Allow, ","),
@@ -292,6 +302,8 @@ func SidecarEnv(cfg SidecarConfig, listen string) []string {
 		ProxyAPIPortEnv + "=" + cfg.APIPort,
 		ProxyHostPortsEnv + "=" + strings.Join(cfg.HostPorts, ","),
 		ProxyListenEnv + "=" + listen,
+		ProxyPublicEnv + "=" + strconv.FormatBool(cfg.Public),
+		ProxyDenyEnv + "=" + strings.Join(deny, ","),
 	}
 }
 

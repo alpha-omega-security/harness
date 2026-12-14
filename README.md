@@ -317,7 +317,10 @@ proxy still resolves each name itself and connects only when the address is
 public, so a build can reach the internet but not the host, its private
 networks or cloud metadata endpoints. In public mode it also refuses the
 machine's own interface addresses. `Proxy.Deny` adds further prefixes, such as
-the host's addresses when the proxy runs in a sidecar. API hosts keep their
+the host's addresses when the proxy runs in a sidecar. The `harness-proxy`
+sidecar reads both from `-public` and `-deny`, or from `HARNESS_PROXY_PUBLIC`
+and `HARNESS_PROXY_DENY`, which `Runner` sets from `SidecarConfig.Public` and
+`SidecarConfig.Deny`. API hosts keep their
 `APIPort` and `HostPorts` gate. Clients reach the network only through the
 proxy, so a connection made outside it, such as a `git://` clone, fails.
 
