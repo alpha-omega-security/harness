@@ -136,12 +136,20 @@ var DefaultAllow = []string{
 }
 
 // Proxy is a small forward proxy the container runner points
-// HTTPS_PROXY/HTTP_PROXY at. It only tunnels to hosts on Allow. Clients
-// must present Token via Proxy-Authorization basic auth (any username);
-// the proxy listens on all interfaces so the container can reach it on its
-// gateway, and the token stops it being an open relay on the LAN.
+// HTTPS_PROXY/HTTP_PROXY at. It only tunnels to hosts on Allow, or to any
+// public host when Public is set. Clients must present Token via
+// Proxy-Authorization basic auth (any username). The proxy listens on all
+// interfaces so the container can reach it on its gateway. The token stops
+// it being an open relay on the LAN.
 type Proxy struct {
-	Allow   []string
+	Allow []string
+	// Public replaces Allow with any host name. The dial-time address check
+	// and the API host gate run in both modes.
+	Public bool
+	// Deny lists further destinations refused at dial time in both modes. A
+	// sidecar passes the host's addresses here, since net.InterfaceAddrs inside
+	// it only sees the container's own.
+	Deny    []netip.Prefix
 	Token   string
 	APIPort string // inspected HTTP only on APIHosts; CONNECT is denied
 	// APIHosts identify a host service from inside a container. They are
@@ -248,7 +256,7 @@ func (p *Proxy) apiHostGate(w http.ResponseWriter, method, host, port string) bo
 
 func (p *Proxy) serveConnect(w http.ResponseWriter, r *http.Request) {
 	host, port := splitTarget(r.Host)
-	if !HostAllowed(p.Allow, host) {
+	if !p.hostPermitted(host) {
 		p.Log.Warn("egress denied", "method", "CONNECT", "host", host)
 		http.Error(w, "egress to "+host+" is not on the allowlist", http.StatusForbidden)
 		return
@@ -257,7 +265,7 @@ func (p *Proxy) serveConnect(w http.ResponseWriter, r *http.Request) {
 	if apiHost && !p.apiHostGate(w, "CONNECT", host, port) {
 		return
 	}
-	upstream, err := dialEgress(r.Context(), "tcp", p.dialTarget(host, port), apiHost)
+	upstream, err := p.dialEgress(r.Context(), "tcp", p.dialTarget(host, port), apiHost)
 	if err != nil {
 		if p.writeIPDenied(w, "CONNECT", host, err) {
 			return
@@ -288,7 +296,7 @@ func (p *Proxy) serveForward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	host, port := splitTarget(r.URL.Host)
-	if !HostAllowed(p.Allow, host) {
+	if !p.hostPermitted(host) {
 		p.Log.Warn("egress denied", "method", r.Method, "host", host)
 		http.Error(w, "egress to "+host+" is not on the allowlist", http.StatusForbidden)
 		return
@@ -365,15 +373,69 @@ type apiGatewayDialKey struct{}
 // APIHosts path marked by serveForward may dial GatewayDialHost/127.0.0.1.
 func (p *Proxy) dialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	apiGateway, _ := ctx.Value(apiGatewayDialKey{}).(bool)
-	return dialEgress(ctx, network, address, apiGateway)
+	return p.dialEgress(ctx, network, address, apiGateway)
 }
 
-func dialEgress(ctx context.Context, network, address string, apiGateway bool) (net.Conn, error) {
+func (p *Proxy) dialEgress(ctx context.Context, network, address string, apiGateway bool) (net.Conn, error) {
 	dialer := &net.Dialer{
 		Timeout: egressDialTimeout,
-		Control: egressIPControl(apiGateway),
+		Control: p.ipControl(apiGateway),
 	}
 	return dialer.DialContext(ctx, network, address)
+}
+
+// ipControl adds the proxy's own refusals to egressIPControl: Deny in both
+// modes and, in Public mode, the addresses of this machine's interfaces. A
+// public address bound to a local interface is delivered locally, reaching
+// services an upstream firewall hides from the internet.
+func (p *Proxy) ipControl(apiGateway bool) func(string, string, syscall.RawConn) error {
+	base := egressIPControl(apiGateway)
+	return func(network, address string, c syscall.RawConn) error {
+		if err := base(network, address, c); err != nil || apiGateway {
+			return err
+		}
+		ip, err := dialAddr(address)
+		if err != nil {
+			return err
+		}
+		denied := slices.ContainsFunc(p.Deny, func(d netip.Prefix) bool { return d.Contains(ip) })
+		if !denied && p.Public {
+			local, err := isLocalAddr(ip)
+			if err != nil && p.Log != nil {
+				p.Log.Warn("egress denied: interface lookup failed", "remote_ip", ip.String(), "err", err)
+			}
+			denied = local
+		}
+		if denied {
+			return &egressIPDeniedError{address: ip.String()}
+		}
+		return nil
+	}
+}
+
+// interfaceAddrs is net.InterfaceAddrs, replaceable in tests.
+var interfaceAddrs = net.InterfaceAddrs
+
+// isLocalAddr reports whether ip is assigned to one of this machine's
+// interfaces. A failed lookup counts as local so the check fails closed.
+func isLocalAddr(ip netip.Addr) (bool, error) {
+	addrs, err := interfaceAddrs()
+	if err != nil {
+		return true, err
+	}
+	for _, a := range addrs {
+		var raw net.IP
+		switch v := a.(type) {
+		case *net.IPNet:
+			raw = v.IP
+		case *net.IPAddr:
+			raw = v.IP
+		}
+		if local, ok := netip.AddrFromSlice(raw); ok && local.Unmap() == ip {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // deniedPrefixes are ranges netip.Addr's Is* predicates do not cover but
@@ -394,6 +456,16 @@ var deniedPrefixes = []netip.Prefix{
 	// (deprecated) — neither is a public destination.
 	netip.MustParsePrefix("::ffff:0:0:0/96"),
 	netip.MustParsePrefix("fec0::/10"),
+	// RFC 2544 benchmarking, RFC 1112 reserved (including the 255.255.255.255
+	// broadcast address) and RFC 6890 IETF protocol assignments.
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	// Transition prefixes that embed an IPv4 address: 6to4 (2002:7f00:1::1
+	// carries 127.0.0.1), Teredo and RFC 8215 local-use NAT64.
+	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("2001::/32"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
 }
 
 func inDeniedPrefix(ip netip.Addr) bool {
@@ -414,20 +486,28 @@ func egressIPControl(apiGateway bool) func(string, string, syscall.RawConn) erro
 		if apiGateway {
 			return nil
 		}
-		host, _, err := net.SplitHostPort(address)
+		ip, err := dialAddr(address)
 		if err != nil {
-			return &egressIPDeniedError{address: address}
+			return err
 		}
-		ip, err := netip.ParseAddr(host)
-		if err != nil {
-			return &egressIPDeniedError{address: address}
-		}
-		ip = ip.Unmap()
 		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() || inDeniedPrefix(ip) {
 			return &egressIPDeniedError{address: ip.String()}
 		}
 		return nil
 	}
+}
+
+// dialAddr parses the host:port the dialer is about to connect to.
+func dialAddr(address string) (netip.Addr, error) {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return netip.Addr{}, &egressIPDeniedError{address: address}
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return netip.Addr{}, &egressIPDeniedError{address: address}
+	}
+	return ip.Unmap(), nil
 }
 
 type egressIPDeniedError struct {
@@ -444,8 +524,16 @@ func (p *Proxy) writeIPDenied(w http.ResponseWriter, method, host string, err er
 		return false
 	}
 	p.Log.Warn("egress denied", "method", method, "host", host, "remote_ip", denied.address)
+	if p.Public {
+		http.Error(w, "egress to "+host+" is denied: it resolves to a non-public address", http.StatusForbidden)
+		return true
+	}
 	http.Error(w, "egress to "+host+" is not on the allowlist", http.StatusForbidden)
 	return true
+}
+
+func (p *Proxy) hostPermitted(host string) bool {
+	return p.Public || HostAllowed(p.Allow, host)
 }
 
 // HostAllowed reports whether host matches any entry in allow. Matching is

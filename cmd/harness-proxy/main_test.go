@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -21,6 +22,8 @@ func TestParseProxyConfigFromSidecarEnv(t *testing.T) {
 		APIPort:   "8080",
 		HostPorts: []string{"11434", "1234"},
 		GatewayIP: "192.0.2.9",
+		Public:    true,
+		Deny:      []netip.Prefix{netip.MustParsePrefix("203.0.113.7/32"), netip.MustParsePrefix("2001:db8::/64")},
 	}
 	for _, assignment := range container.SidecarEnv(cfg, egress.ListenFirstIface+":3128") {
 		key, value, _ := strings.Cut(assignment, "=")
@@ -38,6 +41,32 @@ func TestParseProxyConfigFromSidecarEnv(t *testing.T) {
 	}
 	if got.listen != egress.ListenFirstIface+":3128" {
 		t.Errorf("listen = %q", got.listen)
+	}
+	if !got.public || !slices.Equal(got.deny, cfg.Deny) {
+		t.Errorf("config = %+v", got)
+	}
+}
+
+func TestParseProxyConfigPublic(t *testing.T) {
+	getenv := func(string) string { return "" }
+	got, err := parseProxyConfig([]string{"-token", "tok", "-public", "-deny", "203.0.113.0/24"}, getenv)
+	if err != nil {
+		t.Fatalf("public mode without an allowlist: %v", err)
+	}
+	if !got.public || !slices.Equal(got.deny, []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")}) {
+		t.Errorf("config = %+v", got)
+	}
+	if _, err := parseProxyConfig([]string{"-token", "tok", "-public", "-deny", "203.0.113.7"}, getenv); err == nil {
+		t.Fatal("deny entry without a prefix length returned nil error")
+	}
+	badEnv := func(key string) string {
+		if key == container.ProxyPublicEnv {
+			return "yes please"
+		}
+		return ""
+	}
+	if _, err := parseProxyConfig([]string{"-token", "tok", "-allow", "api.example.test"}, badEnv); err == nil {
+		t.Fatal("unparseable public env returned nil error")
 	}
 }
 
