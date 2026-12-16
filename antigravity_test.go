@@ -239,3 +239,50 @@ func TestAntigravityToolTextKeepsLongParamsWhole(t *testing.T) {
 		t.Errorf("empty params = %q, want empty", got)
 	}
 }
+
+func TestAntigravityArgsCapEffortPerModel(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		model, effort, want string
+	}{
+		// Levels agy 1.5.31 rejects are lowered to the model's top.
+		{"gemini-4-carbon", "max", "high"},
+		{"gemini-4-carbon", "xhigh", "high"},
+		{"gemini-4-neon", "max", "xhigh"},
+		{"gemini-4-hydrogen", "max", "xhigh"},
+		// Accepted levels pass through.
+		{"gemini-4-carbon", "high", "high"},
+		{"gemini-4-neon", "xhigh", "xhigh"},
+		{"gemini-4-hydrogen", "low", "low"},
+		// Custom models and unknown levels are left for agy to judge.
+		{"my-tuned-gemini", "max", "max"},
+		{"gemini-4-carbon", "turbo", "turbo"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.model+"/"+tc.effort, func(t *testing.T) {
+			args := AntigravityHarness{}.Args(Job{Prompt: "Check it.", Model: tc.model, Effort: tc.effort})
+			i := slices.Index(args, "--effort")
+			if i < 0 || i+1 >= len(args) || args[i+1] != tc.want {
+				t.Errorf("Args() effort = %v, want --effort %s", args, tc.want)
+			}
+		})
+	}
+}
+
+// TestAntigravityTopEffortCoversDefaultModels keeps the cap table in step with
+// DefaultModels, so a new default model cannot ship without its top effort.
+func TestAntigravityTopEffortCoversDefaultModels(t *testing.T) {
+	t.Parallel()
+
+	for _, m := range (AntigravityHarness{}).DefaultModels() {
+		top, ok := antigravityTopEffort[m.ID]
+		if !ok {
+			t.Errorf("default model %s has no top effort", m.ID)
+			continue
+		}
+		if !slices.Contains(antigravityEffortOrder, top) {
+			t.Errorf("default model %s top effort %q is not a known level", m.ID, top)
+		}
+	}
+}
