@@ -101,9 +101,9 @@ var modelPricing = map[string]modelPrice{
 	// Google
 	// Carbon's rates double on 2026-12-01.
 	// https://aistudio.google.com/docs/pricing
-	"gemini-4-neon":     {In: 3.00, Out: 15.00, CachedIn: 0.15},
-	"gemini-4-carbon":   {In: 2.00, Out: 10.00, CachedIn: 0.10},
-	"gemini-4-hydrogen": {In: 1.50, Out: 7.50, CachedIn: 0.075},
+	modelGemini4NeonID:     {In: 3.00, Out: 15.00, CachedIn: 0.15},
+	modelGemini4CarbonID:   {In: 2.00, Out: 10.00, CachedIn: 0.10},
+	modelGemini4HydrogenID: {In: 1.50, Out: 7.50, CachedIn: 0.075},
 
 	// Copilot-hosted Microsoft, Google, and xAI models.
 	"mai-code-1-flash-picker": {In: 0.75, Out: 4.50, CachedIn: 0.07},

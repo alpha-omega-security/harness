@@ -97,6 +97,8 @@ for the other CLIs.
 `MaxTurns` uses the backend default when set to zero; Copilot maps it to maximum
 autopilot continuations. `Effort` applies to Antigravity, Claude, Codex, and
 Copilot.
+Antigravity lowers an effort above a default Gemini model's top level to that
+level, since `agy` rejects it otherwise.
 `AllowedTools` applies only to Claude. `ResumeSessionID` and `ResumePrompt`
 continue an existing conversation. `RunSession` runs a job through `Run` or
 `container.Scope.Run` and returns the session the backend announced, so a

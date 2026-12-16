@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -18,6 +19,23 @@ func (AntigravityHarness) Binary() string { return "agy" }
 // without writing the file.
 const antigravitySettings = `{"modelProvider":"gemini"}`
 
+// Default Gemini model ids, shared by DefaultModels, the effort caps and the
+// price table.
+const (
+	modelGemini4NeonID     = "gemini-4-neon"
+	modelGemini4CarbonID   = "gemini-4-carbon"
+	modelGemini4HydrogenID = "gemini-4-hydrogen"
+)
+
+// Effort levels agy knows. antigravityEffortOrder ranks them.
+const (
+	agyEffortLow    = "low"
+	agyEffortMedium = "medium"
+	agyEffortHigh   = "high"
+	agyEffortXHigh  = "xhigh"
+	agyEffortMax    = "max"
+)
+
 // Args builds agy print-mode argv. The prompt is attached to --print because
 // agy refuses a detached -p value that names one of its own flags. agy has no
 // turn cap, so Job.MaxTurns is ignored.
@@ -31,8 +49,8 @@ func (AntigravityHarness) Args(j Job) []string {
 	if j.Model != "" {
 		args = append(args, "--model", j.Model)
 	}
-	if j.Effort != "" {
-		args = append(args, "--effort", j.Effort)
+	if effort := antigravityEffort(j.Model, j.Effort); effort != "" {
+		args = append(args, "--effort", effort)
 	}
 	if id := safeSessionID(j.ResumeSessionID); id != "" {
 		args = append(args, "--conversation", id)
@@ -219,10 +237,37 @@ func (AntigravityHarness) DefaultModels() []ModelDefault {
 	// Gemini API model ids. agy maps Job.Effort onto the model's thinking
 	// level, so no id carries an effort suffix.
 	return []ModelDefault{
-		{Name: "Gemini 4 Neon", ID: "gemini-4-neon", Tier: modelTierHigh},
-		{Name: "Gemini 4 Carbon", ID: "gemini-4-carbon", Tier: modelTierMax},
-		{Name: "Gemini 4 Hydrogen", ID: "gemini-4-hydrogen", Tier: modelTierMid},
+		{Name: "Gemini 4 Neon", ID: modelGemini4NeonID, Tier: modelTierHigh},
+		{Name: "Gemini 4 Carbon", ID: modelGemini4CarbonID, Tier: modelTierMax},
+		{Name: "Gemini 4 Hydrogen", ID: modelGemini4HydrogenID, Tier: modelTierMid},
 	}
+}
+
+// antigravityTopEffort is the highest effort agy 1.5.31 accepts for each
+// default model. agy rejects a higher one before calling the API, for example
+// "gemini-4-carbon has no "max" effort (available: low, medium, high)".
+var antigravityTopEffort = map[string]string{
+	modelGemini4NeonID:     agyEffortXHigh,
+	modelGemini4CarbonID:   agyEffortHigh,
+	modelGemini4HydrogenID: agyEffortXHigh,
+}
+
+// antigravityEffortOrder ranks the effort levels agy knows, lowest first.
+var antigravityEffortOrder = []string{agyEffortLow, agyEffortMedium, agyEffortHigh, agyEffortXHigh, agyEffortMax}
+
+// antigravityEffort lowers effort to the model's top level. Models outside
+// antigravityTopEffort (custom ones, for example) pass through unchanged, as do
+// unknown levels, so agy decides.
+func antigravityEffort(model, effort string) string {
+	top, ok := antigravityTopEffort[model]
+	if !ok {
+		return effort
+	}
+	rank := slices.Index(antigravityEffortOrder, effort)
+	if rank > slices.Index(antigravityEffortOrder, top) {
+		return top
+	}
+	return effort
 }
 
 // antigravityAccountPhrases cover the Gemini API quota and key errors agy
