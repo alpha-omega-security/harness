@@ -13,12 +13,12 @@ func TestCostFromUsage_gpt56SolAndDaybreakBasePricing(t *testing.T) {
 		usage Usage
 		want  float64
 	}{
-		{"uncached input", Usage{InputTokens: 100_000}, 0.40},
-		{"output", Usage{OutputTokens: 10_000}, 0.20},
-		{"cache reads", Usage{InputTokens: 100_000, CacheReadTokens: 100_000}, 0.04},
-		{"cache writes", Usage{InputTokens: 100_000, CacheWriteTokens: 100_000}, 0.50},
-		{"standard scan", Usage{InputTokens: 100_000, OutputTokens: 10_000}, 0.60},
-		{"mixed", Usage{InputTokens: 100_000, OutputTokens: 10_000, CacheReadTokens: 10_000, CacheWriteTokens: 20_000}, 0.584},
+		{"uncached input", Usage{InputTokens: 100_000}, 0.50},
+		{"output", Usage{OutputTokens: 10_000}, 0.30},
+		{"cache reads", Usage{InputTokens: 100_000, CacheReadTokens: 100_000}, 0.05},
+		{"cache writes", Usage{InputTokens: 100_000, CacheWriteTokens: 100_000}, 0.625},
+		{"standard scan", Usage{InputTokens: 100_000, OutputTokens: 10_000}, 0.80},
+		{"mixed", Usage{InputTokens: 100_000, OutputTokens: 10_000, CacheReadTokens: 10_000, CacheWriteTokens: 20_000}, 0.78},
 	}
 	for _, model := range []struct{ name, id string }{
 		{"sol", "gpt-5.6-sol"},
