@@ -245,8 +245,7 @@ func (AntigravityHarness) DefaultModels() []ModelDefault {
 
 // antigravityTopEffort is the highest effort agy 1.5.31 accepts for each
 // default model. agy rejects a higher one before calling the API, for example
-// "gemini-4-carbon has no "max" effort (available: low, medium, high)", which
-// would fail every scan.
+// "gemini-4-carbon has no "max" effort (available: low, medium, high)".
 var antigravityTopEffort = map[string]string{
 	modelGemini4NeonID:     agyEffortXHigh,
 	modelGemini4CarbonID:   agyEffortHigh,
