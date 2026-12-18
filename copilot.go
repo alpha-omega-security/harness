@@ -561,10 +561,10 @@ func (CopilotHarness) StateEnv(dir string) []string {
 func (CopilotHarness) DefaultModels() []ModelDefault {
 	// This is Copilot CLI 1.0.80's /model --list --json catalog, without the
 	// models Copilot has retired since, plus the Claude 5.5 models and Fable
-	// 5.2, which models.dev lists under github-copilot. The
-	// reported current model, GPT-5.6 Sol, is moved first because callers treat
-	// the first entry as the default. Dotted Anthropic IDs are distinct from
-	// Claude Code's hyphenated IDs.
+	// 5.2, which models.dev lists under github-copilot. The reported current
+	// model, GPT-5.6 Sol, is moved first because callers treat the first entry
+	// as the default. Dotted Anthropic IDs are distinct from Claude Code's
+	// hyphenated IDs.
 	return []ModelDefault{
 		{Name: "GPT-5.6 Sol", ID: modelGPT56SolID},
 		{Name: "Claude Fable 5.2", ID: "claude-fable-5.2", Tier: modelTierMax},
