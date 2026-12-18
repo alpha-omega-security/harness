@@ -54,6 +54,8 @@ type acceptedDrift struct {
 	detail, reason string
 }
 
+const copilotSolReason = "the row has OpenAI's rates, the feed's Copilot entry has lower ones"
+
 // acceptedPriceDrift lists differences from the feed that are intended, keyed
 // as pricingDrift reports them. A difference whose detail changes is reported,
 // and so is an entry that stops matching a difference.
@@ -62,19 +64,22 @@ var acceptedPriceDrift = map[string]acceptedDrift{
 	"github-copilot/gemini-3.1-pro-preview missing":  {"feed has no price", "listed by Copilot CLI, absent from the feed"},
 	"github-copilot/mai-code-1-flash-picker missing": {"feed has no price", "listed by Copilot CLI, absent from the feed"},
 
-	"github-copilot/gemini-3.6-flash cache_read":    {"table 0.07, feed 0.075", "Copilot CLI reports 0.07"},
-	"github-copilot/gemini-3.7-flash cache_read":    {"table 0.07, feed 0.075", "Copilot CLI reports 0.07"},
 	"github-copilot/mai-code-1.1-flash cache_write": {"table 0.25, feed 0", "Copilot CLI reports a write rate"},
+
+	"github-copilot/gpt-5.6-sol input":       {"table 5, feed 4", copilotSolReason},
+	"github-copilot/gpt-5.6-sol output":      {"table 30, feed 20", copilotSolReason},
+	"github-copilot/gpt-5.6-sol cache_read":  {"table 0.5, feed 0.4", copilotSolReason},
+	"github-copilot/gpt-5.6-sol cache_write": {"table 6.25, feed 5", copilotSolReason},
+	"github-copilot/gpt-5.6-sol long_prompt": {
+		"table over 272000 tokens in=10 out=45 cache_read=1 cache_write=12.5, feed over 272000 tokens in=8 out=30 cache_read=0.8 cache_write=10",
+		copilotSolReason,
+	},
 
 	"github-copilot/gpt-5.6-luna long_prompt": {
 		"table over 272000 tokens in=0.4 out=1.8 cache_read=0.04 cache_write=0.5, feed over 200000 tokens in=0.4 out=1.8 cache_read=0.04 cache_write=0.5",
 		"OpenAI's threshold is 272k, the feed's Copilot entry says 200k",
 	},
 	"github-copilot/grok-4.5 long_prompt": {
-		"table none, feed over 200000 tokens in=4 out=12 cache_read=1 cache_write=0",
-		"Copilot CLI reports one rate",
-	},
-	"github-copilot/grok-4.6 long_prompt": {
 		"table none, feed over 200000 tokens in=4 out=12 cache_read=1 cache_write=0",
 		"Copilot CLI reports one rate",
 	},
@@ -290,7 +295,7 @@ func TestPricingDrift_reportsDifferences(t *testing.T) {
 	delete(anthropic, "claude-fable-5-2")
 	anthropic["claude-opus-4-8"]["tiers"] = []map[string]any{fixtureTier(200_000, 10, 37.5, 1, 12.5)}
 	feed["openai"]["gpt-6.1-sol"]["tiers"] = []map[string]any{fixtureTier(272_000, 4, 20, 0.2, 5)}
-	feed["github-copilot"]["gpt-5-mini"] = nil
+	feed["github-copilot"]["grok-4.5"] = nil
 
 	want := []string{
 		"anthropic/claude-fable-5-2 missing: feed has no price",
@@ -298,7 +303,7 @@ func TestPricingDrift_reportsDifferences(t *testing.T) {
 		"anthropic/claude-opus-4-8 long_prompt: table none, feed over 200000 tokens in=10 out=37.5 cache_read=1 cache_write=12.5",
 		"anthropic/claude-opus-5-5 input: table 4, feed 3.5",
 		"anthropic/claude-sonnet-5-5 cache_write: table 2.5, feed 9",
-		"github-copilot/gpt-5-mini missing: feed has no price",
+		"github-copilot/grok-4.5 missing: feed has no price",
 		"openai/gpt-6.1-sol long_prompt: table over 272000 tokens in=4 out=15 cache_read=0.2 cache_write=5, feed over 272000 tokens in=4 out=20 cache_read=0.2 cache_write=5",
 	}
 	if got := pricingDrift(feed.decode(t), nil); !slices.Equal(got, want) {

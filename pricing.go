@@ -62,7 +62,6 @@ var modelPricing = map[string]modelPrice{
 
 	// Copilot uses dotted Anthropic version ids.
 	"claude-opus-4.6":   {In: 5.00, Out: 25.00, CachedIn: 0.50, CacheWrite: 6.25},
-	"claude-opus-4.7":   {In: 5.00, Out: 25.00, CachedIn: 0.50, CacheWrite: 6.25},
 	"claude-opus-4.8":   {In: 5.00, Out: 25.00, CachedIn: 0.50, CacheWrite: 6.25},
 	"claude-opus-5.5":   {In: 4.00, Out: 20.00, CachedIn: 0.20, CacheWrite: 5.00},
 	"claude-sonnet-4.6": {In: 3.00, Out: 15.00, CachedIn: 0.30, CacheWrite: 3.75},
@@ -83,9 +82,8 @@ var modelPricing = map[string]modelPrice{
 		over(openAILongPrompt, modelPrice{In: 4.00, Out: 15.00, CachedIn: 0.40, CacheWrite: 5.00}),
 	"gpt-6-luna": modelPrice{In: 0.10, Out: 0.50, CachedIn: 0.01, CacheWrite: 0.125}.
 		over(openAILongPrompt, modelPrice{In: 0.20, Out: 0.75, CachedIn: 0.02, CacheWrite: 0.25}),
-	// GPT-5.6 Sol's promotional standard rates apply through 2026-11-30.
-	modelGPT56SolID: modelPrice{In: 4.00, Out: 20.00, CachedIn: 0.40, CacheWrite: 5.00}.
-		over(openAILongPrompt, modelPrice{In: 8.00, Out: 30.00, CachedIn: 0.80, CacheWrite: 10.00}),
+	modelGPT56SolID: modelPrice{In: 5.00, Out: 30.00, CachedIn: 0.50, CacheWrite: 6.25}.
+		over(openAILongPrompt, modelPrice{In: 10.00, Out: 45.00, CachedIn: 1.00, CacheWrite: 12.50}),
 	modelGPT56TerraID: modelPrice{In: 2.00, Out: 12.00, CachedIn: 0.20, CacheWrite: 2.50}.
 		over(openAILongPrompt, modelPrice{In: 4.00, Out: 18.00, CachedIn: 0.40, CacheWrite: 5.00}),
 	modelGPT56LunaID: modelPrice{In: 0.20, Out: 1.20, CachedIn: 0.02, CacheWrite: 0.25}.
@@ -96,24 +94,18 @@ var modelPricing = map[string]modelPrice{
 		over(openAILongPrompt, modelPrice{In: 5.00, Out: 22.50, CachedIn: 0.50}),
 	modelGPT54MiniID:  {In: 0.75, Out: 4.50, CachedIn: 0.075},
 	modelGPT53CodexID: {In: 1.75, Out: 14.00, CachedIn: 0.175},
-	"gpt-5-mini":      {In: 0.25, Out: 2.00, CachedIn: 0.025},
 
 	// Google
-	// Carbon's rates double on 2026-12-01.
 	// https://aistudio.google.com/docs/pricing
 	modelGemini4NeonID:     {In: 3.00, Out: 15.00, CachedIn: 0.15},
-	modelGemini4CarbonID:   {In: 2.00, Out: 10.00, CachedIn: 0.10},
+	modelGemini4CarbonID:   {In: 4.00, Out: 20.00, CachedIn: 0.20},
 	modelGemini4HydrogenID: {In: 1.50, Out: 7.50, CachedIn: 0.075},
 
 	// Copilot-hosted Microsoft, Google, and xAI models.
 	"mai-code-1-flash-picker": {In: 0.75, Out: 4.50, CachedIn: 0.07},
 	"mai-code-1.1-flash":      {In: 0.20, Out: 1.20, CachedIn: 0.02, CacheWrite: 0.25},
-	"gemini-3.7-flash":        {In: 0.75, Out: 3.75, CachedIn: 0.07},
-	"gemini-3.6-flash":        {In: 0.75, Out: 3.75, CachedIn: 0.07},
-	"gemini-3.5-flash":        {In: 1.50, Out: 9.00, CachedIn: 0.15},
 	"gemini-3.1-pro-preview":  {In: 2.00, Out: 12.00, CachedIn: 0.20},
 	"grok-4.5":                {In: 2.00, Out: 6.00, CachedIn: 0.50},
-	"grok-4.6":                {In: 2.00, Out: 6.00, CachedIn: 0.50},
 }
 
 // claudeHaiku55Price is five times dearer for prompts over 100,000 tokens.
