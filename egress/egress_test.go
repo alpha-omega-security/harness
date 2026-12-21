@@ -993,3 +993,50 @@ func TestProxyIPControl_DenyPrefixes(t *testing.T) {
 		t.Fatalf("API gateway dial denied: %v", err)
 	}
 }
+
+func TestForwardTargetDefaultsPortByScheme(t *testing.T) {
+	for _, tc := range []struct {
+		raw, host, port string
+		ok              bool
+	}{
+		{"http://deb.debian.org/debian/", "deb.debian.org", "80", true},
+		{"https://deb.debian.org/debian/", "deb.debian.org", "443", true},
+		{"HTTP://example.com/", "example.com", "80", true},
+		{"http://example.com:8080/", "example.com", "8080", true},
+		{"https://example.com:8443/", "example.com", "8443", true},
+		{"http://[2001:db8::1]/", "2001:db8::1", "80", true},
+		{"ftp://example.com/", "example.com", "", false},
+	} {
+		u, err := url.Parse(tc.raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		host, port, ok := forwardTarget(u)
+		if host != tc.host || port != tc.port || ok != tc.ok {
+			t.Errorf("forwardTarget(%s) = %q %q %v, want %q %q %v", tc.raw, host, port, ok, tc.host, tc.port, tc.ok)
+		}
+	}
+}
+
+// TestEgressProxy_ForwardPlainHTTPUsesPort80 sends a plain http:// request
+// without a port. It must be forwarded to port 80, not 443. The API host gate
+// allows only port 80 here, so a request still sent to 443 is refused with 403.
+func TestEgressProxy_ForwardPlainHTTPUsesPort80(t *testing.T) {
+	p := &Proxy{Allow: []string{HostGatewayAlias}, APIPort: "80", GatewayDialHost: "127.0.0.1", Log: quietLog()}
+	r := httptest.NewRequest(http.MethodGet, "http://"+HostGatewayAlias+"/api/ping", nil)
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, r)
+	if w.Code == http.StatusForbidden || strings.Contains(w.Body.String(), "443") {
+		t.Fatalf("plain http forwarded to port 443: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestEgressProxy_ForwardRejectsUnsupportedScheme(t *testing.T) {
+	p := &Proxy{Public: true, Log: quietLog()}
+	r := httptest.NewRequest(http.MethodGet, "ftp://example.com/file", nil)
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("got %d: %s, want 400", w.Code, w.Body)
+	}
+}

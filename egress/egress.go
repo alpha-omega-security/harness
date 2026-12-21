@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -295,7 +296,11 @@ func (p *Proxy) serveForward(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "absolute URI required", http.StatusBadRequest)
 		return
 	}
-	host, port := splitTarget(r.URL.Host)
+	host, port, ok := forwardTarget(r.URL)
+	if !ok {
+		http.Error(w, "unsupported scheme "+r.URL.Scheme, http.StatusBadRequest)
+		return
+	}
 	if !p.hostPermitted(host) {
 		p.Log.Warn("egress denied", "method", r.Method, "host", host)
 		http.Error(w, "egress to "+host+" is not on the allowlist", http.StatusForbidden)
@@ -600,6 +605,24 @@ func EndpointURL(token, endpoint string) string {
 	return fmt.Sprintf("http://harness:%s@%s", token, endpoint)
 }
 
+// forwardTarget returns the host and port a proxied request goes to. A URL
+// without a port uses its scheme's default: 80 for http, 443 for https. Only
+// those two schemes are forwarded.
+func forwardTarget(u *url.URL) (host, port string, ok bool) {
+	host, port = u.Hostname(), u.Port()
+	if port != "" {
+		return host, port, true
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http":
+		return host, "80", true
+	case "https":
+		return host, "443", true
+	}
+	return host, "", false
+}
+
+// splitTarget splits a CONNECT target, which defaults to port 443.
 func splitTarget(hostport string) (host, port string) {
 	if h, p, err := net.SplitHostPort(hostport); err == nil {
 		return h, p
