@@ -1020,10 +1020,7 @@ func TestForwardTargetDefaultsPortByScheme(t *testing.T) {
 	}
 }
 
-// TestEgressProxy_ForwardPlainHTTPUsesPort80 sends a plain http:// request
-// without a port. It must be dialled on port 80, not 443. The transport's dial
-// is replaced with one that records the address and connects to a test
-// upstream, so the test does not depend on anything listening on port 80.
+// The dial is replaced so the test needs nothing listening on port 80.
 func TestEgressProxy_ForwardPlainHTTPUsesPort80(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "upstream "+r.URL.Path)
