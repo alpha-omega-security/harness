@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -991,5 +992,68 @@ func TestProxyIPControl_DenyPrefixes(t *testing.T) {
 	// The API gateway path dials the host on purpose and skips every check.
 	if err := (&Proxy{Deny: deny}).ipControl(true)("tcp", "203.0.113.9:8080", nil); err != nil {
 		t.Fatalf("API gateway dial denied: %v", err)
+	}
+}
+
+func TestForwardTargetDefaultsPortByScheme(t *testing.T) {
+	for _, tc := range []struct {
+		raw, host, port string
+		ok              bool
+	}{
+		{"http://deb.debian.org/debian/", "deb.debian.org", "80", true},
+		{"https://deb.debian.org/debian/", "deb.debian.org", "443", true},
+		{"HTTP://example.com/", "example.com", "80", true},
+		{"http://example.com:8080/", "example.com", "8080", true},
+		{"https://example.com:8443/", "example.com", "8443", true},
+		{"http://[2001:db8::1]/", "2001:db8::1", "80", true},
+		{"ftp://example.com/", "example.com", "", false},
+		{"ftp://example.com:21/", "example.com", "", false},
+	} {
+		u, err := url.Parse(tc.raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		host, port, ok := forwardTarget(u)
+		if host != tc.host || port != tc.port || ok != tc.ok {
+			t.Errorf("forwardTarget(%s) = %q %q %v, want %q %q %v", tc.raw, host, port, ok, tc.host, tc.port, tc.ok)
+		}
+	}
+}
+
+// The dial is replaced so the test needs nothing listening on port 80.
+func TestEgressProxy_ForwardPlainHTTPUsesPort80(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "upstream "+r.URL.Path)
+	}))
+	defer upstream.Close()
+
+	p := &Proxy{Allow: []string{HostGatewayAlias}, APIPort: "80", GatewayDialHost: "127.0.0.1", Log: quietLog()}
+	p.init()
+	var dialled []string
+	p.transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dialled = append(dialled, addr)
+		var d net.Dialer
+		return d.DialContext(ctx, network, upstream.Listener.Addr().String())
+	}
+	r := httptest.NewRequest(http.MethodGet, "http://"+HostGatewayAlias+"/api/ping", nil)
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, r)
+	if w.Code != http.StatusOK || w.Body.String() != "upstream /api/ping" {
+		t.Fatalf("got %d %q, want the upstream response", w.Code, w.Body)
+	}
+	if !slices.Equal(dialled, []string{"127.0.0.1:80"}) {
+		t.Errorf("dialled %v, want [127.0.0.1:80]", dialled)
+	}
+}
+
+func TestEgressProxy_ForwardRejectsUnsupportedScheme(t *testing.T) {
+	for _, target := range []string{"ftp://example.com/file", "ftp://example.com:21/file"} {
+		p := &Proxy{Public: true, Log: quietLog()}
+		r := httptest.NewRequest(http.MethodGet, target, nil)
+		w := httptest.NewRecorder()
+		p.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: got %d: %s, want 400", target, w.Code, w.Body)
+		}
 	}
 }
