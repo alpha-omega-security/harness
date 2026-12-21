@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1006,6 +1007,7 @@ func TestForwardTargetDefaultsPortByScheme(t *testing.T) {
 		{"https://example.com:8443/", "example.com", "8443", true},
 		{"http://[2001:db8::1]/", "2001:db8::1", "80", true},
 		{"ftp://example.com/", "example.com", "", false},
+		{"ftp://example.com:21/", "example.com", "", false},
 	} {
 		u, err := url.Parse(tc.raw)
 		if err != nil {
@@ -1019,24 +1021,42 @@ func TestForwardTargetDefaultsPortByScheme(t *testing.T) {
 }
 
 // TestEgressProxy_ForwardPlainHTTPUsesPort80 sends a plain http:// request
-// without a port. It must be forwarded to port 80, not 443. The API host gate
-// allows only port 80 here, so a request still sent to 443 is refused with 403.
+// without a port. It must be dialled on port 80, not 443. The transport's dial
+// is replaced with one that records the address and connects to a test
+// upstream, so the test does not depend on anything listening on port 80.
 func TestEgressProxy_ForwardPlainHTTPUsesPort80(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "upstream "+r.URL.Path)
+	}))
+	defer upstream.Close()
+
 	p := &Proxy{Allow: []string{HostGatewayAlias}, APIPort: "80", GatewayDialHost: "127.0.0.1", Log: quietLog()}
+	p.init()
+	var dialled []string
+	p.transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dialled = append(dialled, addr)
+		var d net.Dialer
+		return d.DialContext(ctx, network, upstream.Listener.Addr().String())
+	}
 	r := httptest.NewRequest(http.MethodGet, "http://"+HostGatewayAlias+"/api/ping", nil)
 	w := httptest.NewRecorder()
 	p.ServeHTTP(w, r)
-	if w.Code == http.StatusForbidden || strings.Contains(w.Body.String(), "443") {
-		t.Fatalf("plain http forwarded to port 443: %d %s", w.Code, w.Body)
+	if w.Code != http.StatusOK || w.Body.String() != "upstream /api/ping" {
+		t.Fatalf("got %d %q, want the upstream response", w.Code, w.Body)
+	}
+	if !slices.Equal(dialled, []string{"127.0.0.1:80"}) {
+		t.Errorf("dialled %v, want [127.0.0.1:80]", dialled)
 	}
 }
 
 func TestEgressProxy_ForwardRejectsUnsupportedScheme(t *testing.T) {
-	p := &Proxy{Public: true, Log: quietLog()}
-	r := httptest.NewRequest(http.MethodGet, "ftp://example.com/file", nil)
-	w := httptest.NewRecorder()
-	p.ServeHTTP(w, r)
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("got %d: %s, want 400", w.Code, w.Body)
+	for _, target := range []string{"ftp://example.com/file", "ftp://example.com:21/file"} {
+		p := &Proxy{Public: true, Log: quietLog()}
+		r := httptest.NewRequest(http.MethodGet, target, nil)
+		w := httptest.NewRecorder()
+		p.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: got %d: %s, want 400", target, w.Code, w.Body)
+		}
 	}
 }

@@ -609,17 +609,20 @@ func EndpointURL(token, endpoint string) string {
 // without a port uses its scheme's default: 80 for http, 443 for https. Only
 // those two schemes are forwarded.
 func forwardTarget(u *url.URL) (host, port string, ok bool) {
-	host, port = u.Hostname(), u.Port()
-	if port != "" {
-		return host, port, true
-	}
+	var fallback string
 	switch strings.ToLower(u.Scheme) {
 	case "http":
-		return host, "80", true
+		fallback = "80"
 	case "https":
-		return host, "443", true
+		fallback = "443"
+	default:
+		return u.Hostname(), "", false
 	}
-	return host, "", false
+	host, port = u.Hostname(), u.Port()
+	if port == "" {
+		port = fallback
+	}
+	return host, port, true
 }
 
 // splitTarget splits a CONNECT target, which defaults to port 443.
