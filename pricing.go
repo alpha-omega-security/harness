@@ -103,7 +103,6 @@ var modelPricing = map[string]modelPrice{
 
 	// Copilot-hosted Microsoft, Google, and xAI models.
 	"mai-code-1-flash-picker": {In: 0.75, Out: 4.50, CachedIn: 0.07},
-	"mai-code-1.1-flash":      {In: 0.20, Out: 1.20, CachedIn: 0.02, CacheWrite: 0.25},
 	"gemini-3.1-pro-preview":  {In: 2.00, Out: 12.00, CachedIn: 0.20},
 	"grok-4.5":                {In: 2.00, Out: 6.00, CachedIn: 0.50},
 }
