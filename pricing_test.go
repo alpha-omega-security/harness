@@ -87,7 +87,7 @@ func TestOneHourCacheWriteSurcharge(t *testing.T) {
 	}
 }
 
-func TestCostFromUsage_claude5Models(t *testing.T) {
+func TestCostFromUsage_claude55Models(t *testing.T) {
 	t.Parallel()
 
 	usage := Usage{
@@ -102,18 +102,38 @@ func TestCostFromUsage_claude5Models(t *testing.T) {
 	}{
 		{"claude-opus-5-5", 23.34},
 		{"claude-opus-5.5", 23.34},
-		{"claude-opus-5-6", 23.34},
-		{"anthropic/claude-opus-5-6", 23.34},
 		{"claude-sonnet-5-5", 11.67},
 		{"claude-sonnet-5.5", 11.67},
-		{"claude-sonnet-5-6", 11.67},
-		{"anthropic/claude-sonnet-5-6", 11.67},
 		{"claude-sonnet-5", 11.69},
 		{"claude-fable-5-2[1m]", 46.64},
 		{"claude-fable-5.2", 46.64},
 		// A result can sum many requests, so it stays at the base rate.
 		{"claude-haiku-5-5", 0.5845},
 		{"claude-haiku-5.5", 0.5845},
+	} {
+		if got := CostFromUsage(tt.model, usage); math.Abs(got-tt.want) > 1e-9 {
+			t.Errorf("CostFromUsage(%q) = %v, want %v", tt.model, got, tt.want)
+		}
+	}
+}
+
+func TestCostFromUsage_claude56Models(t *testing.T) {
+	t.Parallel()
+
+	usage := Usage{
+		InputTokens:      1_000_000,
+		OutputTokens:     1_000_000,
+		CacheReadTokens:  200_000,
+		CacheWriteTokens: 100_000,
+	}
+	for _, tt := range []struct {
+		model string
+		want  float64
+	}{
+		{"claude-opus-5-6", 23.34},
+		{"anthropic/claude-opus-5-6", 23.34},
+		{"claude-sonnet-5-6", 11.67},
+		{"anthropic/claude-sonnet-5-6", 11.67},
 	} {
 		if got := CostFromUsage(tt.model, usage); math.Abs(got-tt.want) > 1e-9 {
 			t.Errorf("CostFromUsage(%q) = %v, want %v", tt.model, got, tt.want)
