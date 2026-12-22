@@ -117,6 +117,30 @@ func TestCostFromUsage_claude55Models(t *testing.T) {
 	}
 }
 
+func TestCostFromUsage_claude56Models(t *testing.T) {
+	t.Parallel()
+
+	usage := Usage{
+		InputTokens:      1_000_000,
+		OutputTokens:     1_000_000,
+		CacheReadTokens:  200_000,
+		CacheWriteTokens: 100_000,
+	}
+	for _, tt := range []struct {
+		model string
+		want  float64
+	}{
+		{"claude-opus-5-6", 23.34},
+		{"anthropic/claude-opus-5-6", 23.34},
+		{"claude-sonnet-5-6", 11.67},
+		{"anthropic/claude-sonnet-5-6", 11.67},
+	} {
+		if got := CostFromUsage(tt.model, usage); math.Abs(got-tt.want) > 1e-9 {
+			t.Errorf("CostFromUsage(%q) = %v, want %v", tt.model, got, tt.want)
+		}
+	}
+}
+
 func TestRequestCost_longPrompt(t *testing.T) {
 	t.Parallel()
 
