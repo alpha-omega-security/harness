@@ -87,7 +87,7 @@ func TestOneHourCacheWriteSurcharge(t *testing.T) {
 	}
 }
 
-func TestCostFromUsage_claude55Models(t *testing.T) {
+func TestCostFromUsage_claude5Models(t *testing.T) {
 	t.Parallel()
 
 	usage := Usage{
@@ -102,8 +102,12 @@ func TestCostFromUsage_claude55Models(t *testing.T) {
 	}{
 		{"claude-opus-5-5", 23.34},
 		{"claude-opus-5.5", 23.34},
+		{"claude-opus-5-6", 23.34},
+		{"anthropic/claude-opus-5-6", 23.34},
 		{"claude-sonnet-5-5", 11.67},
 		{"claude-sonnet-5.5", 11.67},
+		{"claude-sonnet-5-6", 11.67},
+		{"anthropic/claude-sonnet-5-6", 11.67},
 		{"claude-sonnet-5", 11.69},
 		{"claude-fable-5-2[1m]", 46.64},
 		{"claude-fable-5.2", 46.64},
