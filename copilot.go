@@ -581,7 +581,6 @@ func (CopilotHarness) DefaultModels() []ModelDefault {
 		{Name: "MAI-Code-1-Flash", ID: "mai-code-1-flash-picker"},
 		{Name: "Gemini 3.1 Pro Preview", ID: "gemini-3.1-pro-preview"},
 		{Name: "Grok 4.5", ID: "grok-4.5"},
-		{Name: "MAI-Code-1.1-Flash", ID: "mai-code-1.1-flash"},
 	}
 }
 

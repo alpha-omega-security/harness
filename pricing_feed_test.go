@@ -64,8 +64,6 @@ var acceptedPriceDrift = map[string]acceptedDrift{
 	"github-copilot/gemini-3.1-pro-preview missing":  {"feed has no price", "listed by Copilot CLI, absent from the feed"},
 	"github-copilot/mai-code-1-flash-picker missing": {"feed has no price", "listed by Copilot CLI, absent from the feed"},
 
-	"github-copilot/mai-code-1.1-flash cache_write": {"table 0.25, feed 0", "Copilot CLI reports a write rate"},
-
 	"github-copilot/gpt-5.6-sol input":       {"table 5, feed 4", copilotSolReason},
 	"github-copilot/gpt-5.6-sol output":      {"table 30, feed 20", copilotSolReason},
 	"github-copilot/gpt-5.6-sol cache_read":  {"table 0.5, feed 0.4", copilotSolReason},
