@@ -31,6 +31,8 @@ var transientLimitPhrases = []string{
 	"usage limit",
 	"session limit",
 	"plan limit",
+	"5-hour limit",
+	"weekly limit",
 	accountPhraseRateLimit,
 	accountCodeRateLimit,
 	accountPhraseTooManyRequests,

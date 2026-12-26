@@ -42,3 +42,21 @@ func TestAccountHelpers(t *testing.T) {
 		t.Errorf("ResumableReset() = %v, want %v", got, want)
 	}
 }
+
+func TestClaudeWindowLimitMessages(t *testing.T) {
+	t.Parallel()
+
+	limit := &RateLimitInfo{Status: "rejected", ResetsAt: 100}
+	want := time.Unix(100, 0).UTC()
+	for _, msg := range []string{
+		"You've hit your 5-hour limit · resets 2:30pm (UTC)",
+		"You've hit your weekly limit · resets Dec 28, 2pm (UTC)",
+	} {
+		if got := (ClaudeHarness{}).AccountErrorText(msg); got != msg {
+			t.Errorf("AccountErrorText(%q) = %q", msg, got)
+		}
+		if got := ResumableReset(msg, limit); got == nil || !got.Equal(want) {
+			t.Errorf("ResumableReset(%q) = %v, want %v", msg, got, want)
+		}
+	}
+}
